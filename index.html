@@ -1,0 +1,247 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Advanced Document Editor</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons for a modern UI -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <style>
+        :root {
+            --paper-shadow: 0 4px 6px -1px rgba(0, 0, 0, 0.1), 0 2px 4px -1px rgba(0, 0, 0, 0.06);
+        }
+
+        body {
+            background-color: #f3f4f6;
+            min-height: 100vh;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* Toolbar styling */
+        .toolbar {
+            background: white;
+            border-bottom: 1px solid #e5e7eb;
+            position: sticky;
+            top: 0;
+            z-index: 50;
+        }
+
+        /* Paper simulation */
+        #editor-container {
+            flex-grow: 1;
+            padding: 40px 20px;
+            display: flex;
+            justify-content: center;
+            overflow-y: auto;
+        }
+
+        #editor {
+            width: 210mm; /* A4 Width */
+            min-height: 297mm; /* A4 Height */
+            padding: 25.4mm; /* 1 inch margins */
+            background: white;
+            box-shadow: var(--paper-shadow);
+            outline: none;
+            transition: all 0.2s ease;
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            line-height: 1.5;
+            color: #374151;
+        }
+
+        #editor:focus {
+            box-shadow: 0 10px 15px -3px rgba(0, 0, 0, 0.1);
+        }
+
+        /* Custom selection color */
+        ::selection {
+            background: #dbeafe;
+            color: #1e40af;
+        }
+
+        /* Hide standard spellcheck since requested not to include AI/autocorrect yet */
+        #editor[spellcheck="false"] {
+            caret-color: #2563eb;
+        }
+
+        .btn-tool {
+            @apply p-2 hover:bg-gray-100 rounded transition-colors text-gray-600;
+        }
+
+        .btn-tool.active {
+            @apply bg-blue-50 text-blue-600;
+        }
+
+        /* Footer / Status Bar */
+        .status-bar {
+            background: white;
+            border-top: 1px solid #e5e7eb;
+            padding: 4px 16px;
+            font-size: 0.75rem;
+            color: #6b7280;
+            display: flex;
+            justify-content: space-between;
+        }
+
+        @media print {
+            .toolbar, .status-bar { display: none; }
+            #editor-container { padding: 0; background: white; }
+            #editor { box-shadow: none; border: none; width: 100%; }
+        }
+    </style>
+</head>
+<body>
+
+    <!-- Header Toolbar -->
+    <header class="toolbar p-2">
+        <div class="max-w-6xl mx-auto flex flex-wrap items-center gap-1">
+            <!-- File Group -->
+            <div class="flex items-center border-r pr-2 mr-1 gap-1">
+                <button onclick="newDocument()" class="btn-tool" title="New Document"><i data-lucide="file-plus"></i></button>
+                <button onclick="downloadDoc()" class="btn-tool" title="Download HTML"><i data-lucide="download"></i></button>
+                <button onclick="window.print()" class="btn-tool" title="Print/PDF"><i data-lucide="printer"></i></button>
+            </div>
+
+            <!-- Text Formatting -->
+            <div class="flex items-center border-r pr-2 mr-1 gap-1">
+                <select onchange="execCommand('formatBlock', this.value)" class="bg-gray-50 border border-gray-300 text-sm rounded px-2 py-1 outline-none">
+                    <option value="p">Normal Text</option>
+                    <option value="h1">Heading 1</option>
+                    <option value="h2">Heading 2</option>
+                    <option value="h3">Heading 3</option>
+                </select>
+                <button onclick="execCommand('bold')" class="btn-tool" title="Bold"><i data-lucide="bold"></i></button>
+                <button onclick="execCommand('italic')" class="btn-tool" title="Italic"><i data-lucide="italic"></i></button>
+                <button onclick="execCommand('underline')" class="btn-tool" title="Underline"><i data-lucide="underline"></i></button>
+                <button onclick="execCommand('strikeThrough')" class="btn-tool" title="Strikethrough"><i data-lucide="strikethrough"></i></button>
+            </div>
+
+            <!-- Color and Alignment -->
+            <div class="flex items-center border-r pr-2 mr-1 gap-1">
+                <input type="color" oninput="execCommand('foreColor', this.value)" class="w-8 h-8 p-0 border-none cursor-pointer bg-transparent" title="Text Color">
+                <button onclick="execCommand('justifyLeft')" class="btn-tool"><i data-lucide="align-left"></i></button>
+                <button onclick="execCommand('justifyCenter')" class="btn-tool"><i data-lucide="align-center"></i></button>
+                <button onclick="execCommand('justifyRight')" class="btn-tool"><i data-lucide="align-right"></i></button>
+            </div>
+
+            <!-- Lists and Extras -->
+            <div class="flex items-center gap-1">
+                <button onclick="execCommand('insertUnorderedList')" class="btn-tool"><i data-lucide="list"></i></button>
+                <button onclick="execCommand('insertOrderedList')" class="btn-tool"><i data-lucide="list-ordered"></i></button>
+                <button onclick="insertLink()" class="btn-tool" title="Insert Link"><i data-lucide="link"></i></button>
+                <button onclick="execCommand('removeFormat')" class="btn-tool text-red-500" title="Clear Formatting"><i data-lucide="eraser"></i></button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Canvas Area -->
+    <main id="editor-container">
+        <div 
+            id="editor" 
+            contenteditable="true" 
+            spellcheck="false"
+            oninput="handleInput()"
+        >
+            <h1>Getting Started</h1>
+            <p>Welcome to your new document. This editor supports <b>Bold</b>, <i>Italic</i>, and various alignment options.</p>
+            <p>Try highlighting text to apply formatting using the toolbar above!</p>
+        </div>
+    </main>
+
+    <!-- Footer Stats -->
+    <footer class="status-bar">
+        <div class="flex gap-4">
+            <span id="word-count">Words: 0</span>
+            <span id="char-count">Characters: 0</span>
+        </div>
+        <div>
+            <span>Format: Rich Text (HTML)</span>
+        </div>
+    </footer>
+
+    <!-- Modal for Links (replacing window.prompt) -->
+    <div id="link-modal" class="fixed inset-0 bg-black/50 hidden items-center justify-center z-[100]">
+        <div class="bg-white p-6 rounded-lg shadow-xl w-80">
+            <h3 class="text-lg font-bold mb-4">Insert Link</h3>
+            <input type="text" id="link-url" placeholder="https://..." class="w-full border p-2 rounded mb-4 outline-none focus:ring-2 focus:ring-blue-500">
+            <div class="flex justify-end gap-2">
+                <button onclick="closeLinkModal()" class="px-4 py-2 text-gray-600 hover:bg-gray-100 rounded">Cancel</button>
+                <button onclick="applyLink()" class="px-4 py-2 bg-blue-600 text-white rounded hover:bg-blue-700">Apply</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // Initialize Lucide Icons
+        lucide.createIcons();
+
+        const editor = document.getElementById('editor');
+        const wordCountEl = document.getElementById('word-count');
+        const charCountEl = document.getElementById('char-count');
+        const linkModal = document.getElementById('link-modal');
+        const linkInput = document.getElementById('link-url');
+
+        // Command Wrapper
+        function execCommand(command, value = null) {
+            document.execCommand(command, false, value);
+            editor.focus();
+            updateStats();
+        }
+
+        // Stats Update
+        function updateStats() {
+            const text = editor.innerText || "";
+            const words = text.trim().split(/\s+/).filter(w => w.length > 0).length;
+            const chars = text.length;
+            
+            wordCountEl.innerText = `Words: ${words}`;
+            charCountEl.innerText = `Characters: ${chars}`;
+        }
+
+        function handleInput() {
+            updateStats();
+            // We could add auto-save to localStorage here
+        }
+
+        // Link Management
+        function insertLink() {
+            linkModal.style.display = 'flex';
+            linkInput.focus();
+        }
+
+        function closeLinkModal() {
+            linkModal.style.display = 'none';
+            linkInput.value = '';
+        }
+
+        function applyLink() {
+            const url = linkInput.value;
+            if (url) {
+                execCommand('createLink', url);
+            }
+            closeLinkModal();
+        }
+
+        // File Operations
+        function newDocument() {
+            if (confirm('Are you sure? Unsaved changes will be lost.')) {
+                editor.innerHTML = '<h1>New Document</h1><p>Start typing here...</p>';
+                updateStats();
+            }
+        }
+
+        function downloadDoc() {
+            const content = editor.innerHTML;
+            const blob = new Blob([content], { type: 'text/html' });
+            const a = document.createElement('a');
+            a.href = URL.createObjectURL(blob);
+            a.download = 'my-document.html';
+            a.click();
+        }
+
+        // Initial Stats
+        window.onload = updateStats;
+    </script>
+</body>
+</html>
